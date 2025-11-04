@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat - Resumate</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Nunito+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --primary-color: #F7C5CC;
+            --accent-color: #A8D8EA;
+            --background: #FFFDFE;
+            --text-color: #2D2D2D;
+            --card-bg: #FFFFFF;
+        }
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #FFE5E8 0%, #E8F4F8 100%);
+            color: var(--text-color);
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .chat-layout {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            height: 100vh;
+            gap: 1rem;
+            padding: 1rem;
+        }
+        
+        .chat-window {
+            background: var(--card-bg);
+            border-radius: 25px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+        
+        .chat-header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+        }
+        
+        .chat-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--text-color);
+        }
+        
+        .chat-subtitle {
+            font-size: 0.9rem;
+            color: #666;
+            font-family: 'Nunito Sans', sans-serif;
+        }
+        
+        .header-controls {
+            display: flex;
+            gap: 0.5rem;
+        }
+        
+        .header-button {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            padding: 0.5rem;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1.1rem;
+        }
+        
+        .header-button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+        
+        .message-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        .message {
+            display: flex;
+            animation: messageSlideIn 0.5s ease-out;
+        }
+        
+        @keyframes messageSlideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .message.user {
+            justify-content: flex-end;
+        }
+        
+        .message.assistant {
+            justify-content: flex-start;
+        }
+        
+        .message-bubble {
+            max-width: 70%;
+            padding: 1rem 1.5rem;
+            border-radius: 20px;
+            font-family: 'Nunito Sans', sans-serif;
+            line-height: 1.5;
+            position: relative;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+        }
+        
+        .message.user .message-bubble {
+            background: linear-gradient(135deg, var(--primary-color), #F9D5D8);
+            color: var(--text-color);
+            border-bottom-right-radius: 5px;
+        }
+        
+        .message.assistant .message-bubble {
+            background: linear-gradient(135deg, var(--accent-color), #B8E0ED);
+            color: var(--text-color);
+            border-bottom-left-radius: 5px;
+        }
+        
+        .streaming-indicator {
+            display: none;
+            justify-content: flex-start;
+            margin-bottom: 1rem;
+        }
+        
+        .streaming-indicator.active {
+            display: flex;
+        }
+        
+        .typing-dots {
+            background: linear-gradient(135deg, var(--accent-color), #B8E0ED);
+            padding: 1rem 1.5rem;
+            border-radius: 20px;
+            border-bottom-left-radius: 5px;
+            display: flex;
+            gap: 0.3rem;
+            align-items: center;
+        }
+        
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--text-color);
+            border-radius: 50%;
+            opacity: 0.4;
+            animation: typingBounce 1.4s infinite;
+        }
+        
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        
+        @keyframes typingBounce {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+            30% { transform: translateY(-10px); opacity: 1; }
+        }
+        
+        .message-input-container {
+            padding: 1.5rem 2rem;
+            border-top: 1px solid #f0f0f0;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+        }
+        
+        .quick-replies {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+        
+        .quick-reply {
+            background: #f8f9fa;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Nunito Sans', sans-serif;
+        }
+        
+        .quick-reply:hover {
+            background: var(--primary-color);
+            transform: translateY(-2px);
+        }
+        
+        .message-input-row {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+        
+        .message-input {
+            flex: 1;
+            padding: 1rem 1.5rem;
+            border: 2px solid #f0f0f0;
+            border-radius: 25px;
+            font-size: 1rem;
+            font-family: 'Nunito Sans', sans-serif;
+            background: white;
+            transition: all 0.3s ease;
+        }
+        
+        .message-input:focus {
+            outline: none;
+            border-color: var(--accent-color);
+            box-shadow: 0 0 0 3px rgba(168, 216, 234, 0.1);
+        }
+        
+        .voice-button {
+            background: linear-gradient(135deg, #ff6b6b, #ff8e8e);
+            border: none;
+            padding: 1rem;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1.2rem;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.3);
+        }
+        
+        .voice-button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 8px 25px rgba(255, 107, 107, 0.4);
+        }
+        
+        .voice-button.recording {
+            background: linear-gradient(135deg, #51cf66, #69db7c);
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(81, 207, 102, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(81, 207, 102, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(81, 207, 102, 0); }
+        }
+        
+        .send-button {
+            background: linear-gradient(135deg, var(--accent-color), var(--primary-color));
+            border: none;
+            padding: 1rem 1.5rem;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            color: var(--text-color);
+            box-shadow: 0 4px 15px rgba(168, 216, 234, 0.3);
+        }
+        
+        .send-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(168, 216, 234, 0.4);
+        }
+        
+        .send-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .resume-preview {
+            background: var(--card-bg);
+            border-radius: 25px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            overflow-y: auto;
+            backdrop-filter: blur(10px);
+        }
+        
+        .preview-header {
+            margin-bottom: 2rem;
+            text-align: center;
+        }
+        
+        .preview-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .extracted-field {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 15px;
+            margin-bottom: 1rem;
+            border-left: 4px solid var(--accent-color);
+            animation: fieldSlideIn 0.5s ease-out;
+        }
+        
+        @keyframes fieldSlideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .field-label {
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        
+        .field-value {
+            color: #666;
+            font-family: 'Nunito Sans', sans-serif;
+            font-size: 0.9rem;
+        }
+        
+        .confidence-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #51cf66, #69db7c);
+            color: white;
+            font-size: 0.7rem;
+            padding: 0.2rem 0.5rem;
+            border-radius: 10px;
+            margin-left: 0.5rem;
+            font-weight: 500;
+        }
+        
+        .export-buttons {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 2rem;
+        }
+        
+        .export-button {
+            flex: 1;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+            border: none;
+            padding: 0.75rem;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            color: var(--text-color);
+            font-size: 0.9rem;
+        }
+        
+        .export-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(247, 197, 204, 0.3);
+        }
+        
+        @media (max-width: 1024px) {
+            .chat-layout {
+                grid-template-columns: 1fr;
+                grid-template-rows: 1fr auto;
+            }
+            
+            .resume-preview {
+                max-height: 300px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-layout">
+        <div class="chat-window">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-title">Resumate Chat</div>
+                    <div class="chat-subtitle">Building your perfect resume ✨</div>
+                </div>
+                <div class="header-controls">
+                    <button class="header-button" title="Settings">⚙️</button>
+                    <button class="header-button" title="Help">❓</button>
+                    <button class="header-button" title="Profile">👤</button>
+                </div>
+            </div>
+            
+            <div class="message-list" id="messageList">
+                <div class="message assistant">
+                    <div class="message-bubble">
+                        Hi! I'm here to help you create a professional resume. Let's start with your name and current role. What should I call you? 😊
+                    </div>
+                </div>
+            </div>
+            
+            <div class="streaming-indicator" id="streamingIndicator">
+                <div class="typing-dots">
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                </div>
+            </div>
+            
+            <div class="message-input-container">
+                <div class="quick-replies">
+                    <button class="quick-reply" onclick="sendQuickReply('Add another role')">Add another role</button>
+                    <button class="quick-reply" onclick="sendQuickReply('Polish bullets')">Polish bullets</button>
+                    <button class="quick-reply" onclick="sendQuickReply('Add education')">Add education</button>
+                    <button class="quick-reply" onclick="sendQuickReply('List my skills')">List my skills</button>
+                </div>
+                
+                <div class="message-input-row">
+                    <input type="text" class="message-input" id="messageInput" placeholder="Type your message..." onkeypress="handleKeyPress(event)">
+                    <button class="voice-button" id="voiceButton" onclick="toggleVoice()" title="Voice Input">🎤</button>
+                    <button class="send-button" id="sendButton" onclick="sendMessage()">Send</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="resume-preview">
+            <div class="preview-header">
+                <div class="preview-title">Live Preview</div>
+                <p style="color: #666; font-size: 0.9rem; font-family: 'Nunito Sans', sans-serif;">Your resume builds as we chat</p>
+            </div>
+            
+            <div id="extractedFields">
+                <div class="extracted-field" style="text-align: center; color: #999; border: 2px dashed #ddd; background: transparent;">
+                    Start chatting to see your resume come to life! 🚀
+                </div>
+            </div>
+            
+            <div class="export-buttons">
+                <button class="export-button" onclick="downloadResume()">📄 PDF</button>
+                <button class="export-button" onclick="downloadDocx()">📝 DOCX</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let sessionId = null;
+        let recognition = null;
+        let isRecording = false;
+        let speechEnabled = true;
+        
+        // Initialize session on page load
+        window.onload = async function() {
+            await startSession();
+        };
+        
+        // Initialize speech recognition
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+            
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('messageInput').value = transcript;
+                document.getElementById('voiceButton').classList.remove('recording');
+                isRecording = false;
+            };
+            
+            recognition.onend = function() {
+                isRecording = false;
+                document.getElementById('voiceButton').classList.remove('recording');
+            };
+        }
+        
+        async function startSession() {
+            try {
+                const response = await fetch('/api/session/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+                sessionId = data.session_id;
+                console.log('Session started:', sessionId);
+            } catch (error) {
+                console.error('Error starting session:', error);
+            }
+        }
+        
+        function addMessage(text, role = 'assistant', confidence = null) {
+            const messageList = document.getElementById('messageList');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+            
+            let confidenceBadge = '';
+            if (confidence) {
+                confidenceBadge = `<span class="confidence-badge">${Math.round(confidence * 100)}%</span>`;
+            }
+            
+            messageDiv.innerHTML = `<div class="message-bubble">${text}${confidenceBadge}</div>`;
+            messageList.appendChild(messageDiv);
+            messageList.scrollTop = messageList.scrollHeight;
+            
+            // Speak assistant messages
+            if (role === 'assistant' && speechEnabled && 'speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 0.9;
+                utterance.pitch = 1;
+                speechSynthesis.speak(utterance);
+            }
+        }
+        
+        function showStreamingIndicator() {
+            document.getElementById('streamingIndicator').classList.add('active');
+        }
+        
+        function hideStreamingIndicator() {
+            document.getElementById('streamingIndicator').classList.remove('active');
+        }
+        
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            if (!message || !sessionId) return;
+            
+            addMessage(message, 'user');
+            input.value = '';
+            
+            document.getElementById('sendButton').disabled = true;
+            showStreamingIndicator();
+            
+            try {
+                const response = await fetch(`/api/session/${sessionId}/message`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ role: 'user', text: message })
+                });
+                
+                const data = await response.json();
+                addMessage(data.assistant_text, 'assistant');
+                await updateResumePreview();
+                
+            } catch (error) {
+                addMessage('Sorry, there was an error. Please try again.', 'assistant');
+                console.error('Error sending message:', error);
+            } finally {
+                document.getElementById('sendButton').disabled = false;
+                hideStreamingIndicator();
+            }
+        }
+        
+        function sendQuickReply(text) {
+            document.getElementById('messageInput').value = text;
+            sendMessage();
+        }
+        
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+        
+        function toggleVoice() {
+            if (!recognition) {
+                alert('Speech recognition not supported in this browser');
+                return;
+            }
+            
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+                isRecording = true;
+                document.getElementById('voiceButton').classList.add('recording');
+            }
+        }
+        
+        async function updateResumePreview() {
+            if (!sessionId) return;
+            
+            try {
+                const response = await fetch(`/api/session/${sessionId}/resume`);
+                const resumeData = await response.json();
+                
+                const fieldsDiv = document.getElementById('extractedFields');
+                let fieldsHtml = '';
+                
+                if (resumeData.name) {
+                    fieldsHtml += `
+                        <div class="extracted-field">
+                            <div class="field-label">Name</div>
+                            <div class="field-value">${resumeData.name}</div>
+                        </div>
+                    `;
+                }
+                
+                if (resumeData.email) {
+                    fieldsHtml += `
+                        <div class="extracted-field">
+                            <div class="field-label">Email</div>
+                            <div class="field-value">${resumeData.email}</div>
+                        </div>
+                    `;
+                }
+                
+                if (resumeData.phone) {
+                    fieldsHtml += `
+                        <div class="extracted-field">
+                            <div class="field-label">Phone</div>
+                            <div class="field-value">${resumeData.phone}</div>
+                        </div>
+                    `;
+                }
+                
+                if (resumeData.experience && resumeData.experience.length > 0) {
+                    fieldsHtml += `
+                        <div class="extracted-field">
+                            <div class="field-label">Experience</div>
+                            <div class="field-value">${resumeData.experience.length} role(s) added</div>
+                        </div>
+                    `;
+                }
+                
+                if (resumeData.skills && resumeData.skills.length > 0) {
+                    fieldsHtml += `
+                        <div class="extracted-field">
+                            <div class="field-label">Skills</div>
+                            <div class="field-value">${resumeData.skills.join(', ')}</div>
+                        </div>
+                    `;
+                }
+                
+                if (fieldsHtml) {
+                    fieldsDiv.innerHTML = fieldsHtml;
+                }
+                
+            } catch (error) {
+                console.error('Error updating resume preview:', error);
+            }
+        }
+        
+        async function downloadResume() {
+            if (!sessionId) {
+                alert('Please start a conversation first');
+                return;
+            }
+            
+            try {
+                await fetch(`/api/extract/${sessionId}`, { method: 'POST' });
+                window.open(`/api/resume/${sessionId}/download`, '_blank');
+            } catch (error) {
+                alert('Error generating resume');
+            }
+        }
+        
+        async function downloadDocx() {
+            if (!sessionId) {
+                alert('Please start a conversation first');
+                return;
+            }
+            
+            try {
+                await fetch(`/api/extract/${sessionId}`, { method: 'POST' });
+                window.open(`/api/resume/${sessionId}/download-docx`, '_blank');
+            } catch (error) {
+                alert('Error generating resume');
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumate - AI Resume Builder</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { color: #333; font-size: 2.5em; margin-bottom: 10px; }
+        .header p { color: #666; font-size: 1.1em; }
+        .main-content { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+        .chat-section, .resume-section { background: white; border-radius: 10px; padding: 25px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .chat-messages { height: 400px; overflow-y: auto; border: 1px solid #ddd; border-radius: 8px; padding: 15px; margin-bottom: 15px; background: #fafafa; }
+        .message { margin-bottom: 15px; }
+        .user-message { text-align: right; }
+        .bot-message { text-align: left; }
+        .message-content { display: inline-block; padding: 10px 15px; border-radius: 18px; max-width: 80%; }
+        .user-message .message-content { background: #007bff; color: white; }
+        .bot-message .message-content { background: #e9ecef; color: #333; }
+        .chat-input { display: flex; gap: 10px; }
+        .chat-input input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px; }
+        .btn { padding: 12px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-success { background: #28a745; color: white; }
+        .btn:hover { opacity: 0.9; }
+        .resume-actions { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .resume-preview { border: 1px solid #ddd; border-radius: 8px; min-height: 400px; background: white; }
+        .resume-preview iframe { width: 100%; height: 500px; border: none; border-radius: 8px; }
+        .loading { text-align: center; padding: 20px; color: #666; }
+        .voice-controls { display: flex; gap: 10px; margin-bottom: 10px; }
+        .job-targeting { margin-bottom: 15px; }
+        .job-targeting textarea { width: 100%; height: 80px; padding: 10px; border: 1px solid #ddd; border-radius: 6px; }
+        .extended-features { margin-top: 20px; }
+        .btn-voice { background: #dc3545; }
+        .btn-voice.recording { background: #28a745; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+        @media (max-width: 768px) { .main-content { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Resumate</h1>
+            <p>Build your professional resume through conversation</p>
+        </div>
+        
+        <div class="main-content">
+            <div class="chat-section">
+                <h2>Let's build your resume</h2>
+                <div id="chat-messages" class="chat-messages">
+                    <div class="message bot-message">
+                        <div class="message-content">
+                            Hi! I'm here to help you create a professional resume. Let's start with your name and current role. What should I call you?
+                        </div>
+                    </div>
+                </div>
+                <div class="voice-controls">
+                    <button class="btn btn-voice" id="voice-btn" onclick="toggleVoice()">🎤 Voice</button>
+                    <button class="btn btn-secondary" onclick="toggleSpeech()">🔊 Speech</button>
+                </div>
+                <div class="chat-input">
+                    <input type="text" id="message-input" placeholder="Type your message..." onkeypress="handleKeyPress(event)">
+                    <button class="btn btn-primary" onclick="sendMessage()">Send</button>
+                </div>
+            </div>
+            
+            <div class="resume-section">
+                <h2>Your Resume</h2>
+                <div class="job-targeting">
+                    <textarea id="job-description" placeholder="Paste job description here to tailor your resume..."></textarea>
+                    <button class="btn btn-primary" onclick="tailorResume()">Tailor for Job</button>
+                </div>
+                <div class="resume-actions">
+                    <button class="btn btn-secondary" onclick="extractResume()">Generate Resume</button>
+                    <button class="btn btn-success" onclick="downloadResume()">Download PDF</button>
+                    <button class="btn btn-secondary" onclick="downloadDocx()">Download DOCX</button>
+                    <button class="btn btn-primary" onclick="generateCoverLetter()">Cover Letter</button>
+                </div>
+                <div class="extended-features">
+                    <button class="btn btn-secondary" onclick="getInterviewQuestions()">Interview Prep</button>
+                    <button class="btn btn-secondary" onclick="normalizeSkills()">Normalize Skills</button>
+                </div>
+                <div id="resume-preview" class="resume-preview">
+                    <div class="loading">Start chatting to generate your resume preview</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let sessionId = null;
+        let recognition = null;
+        let speechEnabled = false;
+        let isRecording = false;
+        
+        // Initialize speech recognition
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+            
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('message-input').value = transcript;
+                sendMessage();
+            };
+            
+            recognition.onend = function() {
+                isRecording = false;
+                document.getElementById('voice-btn').classList.remove('recording');
+            };
+        }
+        
+        function addMessage(content, isUser = false) {
+            const messagesDiv = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+            messageDiv.innerHTML = `<div class="message-content">${content}</div>`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+        
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            if (!message) return;
+            
+            addMessage(message, true);
+            input.value = '';
+            
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message, session_id: sessionId })
+                });
+                
+                const data = await response.json();
+                sessionId = data.session_id;
+                addMessage(data.response);
+                speak(data.response);
+            } catch (error) {
+                addMessage('Sorry, there was an error. Please try again.');
+            }
+        }
+        
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+        
+        async function extractResume() {
+            if (!sessionId) {
+                alert('Please start a conversation first');
+                return;
+            }
+            
+            try {
+                await fetch(`/api/extract/${sessionId}`, { method: 'POST' });
+                addMessage('Great! I\'ve extracted your information. You can now preview and download your resume.');
+                previewResume();
+            } catch (error) {
+                alert('Error extracting resume data');
+            }
+        }
+        
+        function previewResume() {
+            if (!sessionId) return;
+            const previewDiv = document.getElementById('resume-preview');
+            previewDiv.innerHTML = `<iframe src="/api/resume/${sessionId}/preview"></iframe>`;
+        }
+        
+        function downloadResume() {
+            if (!sessionId) {
+                alert('Please generate resume data first');
+                return;
+            }
+            window.open(`/api/resume/${sessionId}/download`, '_blank');
+        }
+        
+        function toggleVoice() {
+            if (!recognition) {
+                alert('Speech recognition not supported');
+                return;
+            }
+            
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+                isRecording = true;
+                document.getElementById('voice-btn').classList.add('recording');
+            }
+        }
+        
+        function toggleSpeech() {
+            speechEnabled = !speechEnabled;
+            if (speechEnabled) {
+                speak('Speech enabled');
+            }
+        }
+        
+        function speak(text) {
+            if (speechEnabled && 'speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                speechSynthesis.speak(utterance);
+            }
+        }
+        
+        async function tailorResume() {
+            const jobDesc = document.getElementById('job-description').value.trim();
+            if (!sessionId || !jobDesc) {
+                alert('Please generate resume and add job description');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/tailor/${sessionId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ job_description: jobDesc })
+                });
+                
+                addMessage('Resume tailored for the job! Check the preview.');
+                previewResume();
+            } catch (error) {
+                alert('Error tailoring resume');
+            }
+        }
+        
+        async function generateCoverLetter() {
+            if (!sessionId) {
+                alert('Please generate resume data first');
+                return;
+            }
+            
+            try {
+                window.open(`/api/cover-letter/${sessionId}/download`, '_blank');
+            } catch (error) {
+                alert('Error generating cover letter');
+            }
+        }
+        
+        async function getInterviewQuestions() {
+            if (!sessionId) {
+                alert('Please generate resume data first');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/interview-prep/${sessionId}`);
+                const data = await response.json();
+                addMessage(`Interview prep questions: ${data.questions.join(', ')}`);
+            } catch (error) {
+                alert('Error getting interview questions');
+            }
+        }
+        
+        async function normalizeSkills() {
+            if (!sessionId) {
+                alert('Please generate resume data first');
+                return;
+            }
+            
+            try {
+                await fetch(`/api/normalize-skills/${sessionId}`, { method: 'POST' });
+                addMessage('Skills normalized using industry standards!');
+                previewResume();
+            } catch (error) {
+                alert('Error normalizing skills');
+            }
+        }
+        
+        function downloadDocx() {
+            if (!sessionId) {
+                alert('Please generate resume data first');
+                return;
+            }
+            window.open(`/api/resume/${sessionId}/download-docx`, '_blank');
+        }
+    </script>
+</body> 
+</html>

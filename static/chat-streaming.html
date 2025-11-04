@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumate Chat - Phase B Streaming</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+        .chat-container { max-width: 800px; margin: 20px auto; background: white; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .chat-header { padding: 20px; border-bottom: 1px solid #eee; text-align: center; }
+        .chat-header h1 { color: #333; margin-bottom: 5px; }
+        .chat-header p { color: #666; font-size: 14px; }
+        .message-list { height: 500px; overflow-y: auto; padding: 20px; }
+        .message { margin-bottom: 15px; display: flex; }
+        .message.user { justify-content: flex-end; }
+        .message.assistant { justify-content: flex-start; }
+        .message-content { max-width: 70%; padding: 12px 16px; border-radius: 18px; }
+        .message.user .message-content { background: #007bff; color: white; }
+        .message.assistant .message-content { background: #f1f3f4; color: #333; }
+        .streaming-message { background: #f1f3f4; color: #333; border-left: 3px solid #007bff; }
+        .message-input-container { padding: 20px; border-top: 1px solid #eee; }
+        .message-input { display: flex; gap: 10px; align-items: center; }
+        .message-input input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 20px; outline: none; }
+        .message-input button { padding: 12px 20px; background: #007bff; color: white; border: none; border-radius: 20px; cursor: pointer; }
+        .message-input button:hover { background: #0056b3; }
+        .message-input button:disabled { background: #ccc; cursor: not-allowed; }
+        .voice-button { background: #dc3545; color: white; border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; font-size: 16px; }
+        .voice-button.recording { background: #28a745; animation: pulse 1s infinite; }
+        .voice-button.processing { background: #ffc107; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+        .tts-controls { display: flex; gap: 10px; margin-top: 10px; }
+        .tts-button { padding: 6px 12px; background: #6c757d; color: white; border: none; border-radius: 15px; cursor: pointer; font-size: 12px; }
+        .tts-button.active { background: #28a745; }
+        .quick-replies { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .quick-reply { padding: 6px 12px; background: #e9ecef; border: none; border-radius: 15px; cursor: pointer; font-size: 12px; }
+        .quick-reply:hover { background: #dee2e6; }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h1>Resumate Chat</h1>
+            <p>Phase B - Streaming + Voice Support</p>
+        </div>
+        
+        <div class="message-list" id="messageList">
+            <div class="message assistant">
+                <div class="message-content">
+                    Hi! I'm here to help you build your resume with voice and streaming support. Let's start with your name and current role. What should I call you?
+                </div>
+            </div>
+        </div>
+        
+        <div class="message-input-container">
+            <div class="tts-controls">
+                <button class="tts-button" id="ttsToggle" onclick="toggleTTS()">🔊 TTS Off</button>
+                <button class="tts-button" onclick="pauseResumeTTS()">⏸️ Pause</button>
+                <button class="tts-button" onclick="stopTTS()">⏹️ Stop</button>
+            </div>
+            <div class="message-input">
+                <input type="text" id="messageInput" placeholder="Type your message..." onkeypress="handleKeyPress(event)">
+                <button class="voice-button" id="voiceButton" onclick="toggleVoice()" title="Voice Input">🎤</button>
+                <button onclick="sendMessage()" id="sendButton">Send</button>
+            </div>
+            <div class="quick-replies">
+                <button class="quick-reply" onclick="sendQuickReply('Add another role')">Add another role</button>
+                <button class="quick-reply" onclick="sendQuickReply('Polish bullets')">Polish bullets</button>
+                <button class="quick-reply" onclick="sendQuickReply('Add education')">Add education</button>
+                <button class="quick-reply" onclick="sendQuickReply('List my skills')">List my skills</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let sessionId = null;
+        let recognition = null;
+        let isRecording = false;
+        let ttsEnabled = false;
+        let currentUtterance = null;
+        let eventSource = null;
+        
+        // Initialize session on page load
+        window.onload = async function() {
+            await startSession();
+        };
+        
+        // Initialize speech recognition
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+            
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('messageInput').value = transcript;
+                document.getElementById('voiceButton').classList.remove('recording', 'processing');
+            };
+            
+            recognition.onend = function() {
+                isRecording = false;
+                document.getElementById('voiceButton').classList.remove('recording');
+            };
+            
+            recognition.onerror = function(event) {
+                console.error('Speech recognition error:', event.error);
+                document.getElementById('voiceButton').classList.remove('recording', 'processing');
+            };
+        }
+        
+        async function startSession() {
+            try {
+                const response = await fetch('/api/session/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+                sessionId = data.session_id;
+                console.log('Session started:', sessionId);
+            } catch (error) {
+                console.error('Error starting session:', error);
+            }
+        }
+        
+        function addMessage(text, role = 'assistant', isStreaming = false) {
+            const messageList = document.getElementById('messageList');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+            
+            const contentClass = isStreaming ? 'message-content streaming-message' : 'message-content';
+            messageDiv.innerHTML = `<div class="${contentClass}" id="${isStreaming ? 'streaming-content' : ''}">${text}</div>`;
+            
+            messageList.appendChild(messageDiv);
+            messageList.scrollTop = messageList.scrollHeight;
+            
+            return messageDiv;
+        }
+        
+        function updateStreamingMessage(text) {
+            const streamingContent = document.getElementById('streaming-content');
+            if (streamingContent) {
+                streamingContent.textContent = text;
+            }
+        }
+        
+        function finalizeStreamingMessage() {
+            const streamingContent = document.getElementById('streaming-content');
+            if (streamingContent) {
+                streamingContent.classList.remove('streaming-message');
+                streamingContent.id = '';
+            }
+        }
+        
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            if (!message || !sessionId) return;
+            
+            // Add user message
+            addMessage(message, 'user');
+            input.value = '';
+            
+            // Disable send button
+            document.getElementById('sendButton').disabled = true;
+            
+            // Start streaming response
+            await streamResponse(message);
+            
+            document.getElementById('sendButton').disabled = false;
+        }
+        
+        async function streamResponse(message) {
+            try {
+                // Add streaming message placeholder
+                const streamingMsg = addMessage('', 'assistant', true);
+                
+                // Create EventSource for streaming
+                eventSource = new EventSource(`/api/stream/${sessionId}?message=${encodeURIComponent(message)}`);
+                
+                let fullResponse = '';
+                
+                eventSource.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.error) {
+                        updateStreamingMessage('Error: ' + data.error);
+                        eventSource.close();
+                        return;
+                    }
+                    
+                    if (data.token) {
+                        fullResponse = data.partial;
+                        updateStreamingMessage(fullResponse);
+                    }
+                    
+                    if (data.complete) {
+                        finalizeStreamingMessage();
+                        eventSource.close();
+                        
+                        // Speak the response if TTS is enabled
+                        if (ttsEnabled) {
+                            speak(data.full_text);
+                        }
+                    }
+                };
+                
+                eventSource.onerror = function(event) {
+                    console.error('EventSource error:', event);
+                    updateStreamingMessage('Connection error occurred');
+                    eventSource.close();
+                };
+                
+            } catch (error) {
+                console.error('Error streaming response:', error);
+                addMessage('Sorry, there was an error. Please try again.', 'assistant');
+            }
+        }
+        
+        function sendQuickReply(text) {
+            document.getElementById('messageInput').value = text;
+            sendMessage();
+        }
+        
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+        
+        function toggleVoice() {
+            if (!recognition) {
+                alert('Speech recognition not supported in this browser');
+                return;
+            }
+            
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+                isRecording = true;
+                document.getElementById('voiceButton').classList.add('recording');
+            }
+        }
+        
+        function toggleTTS() {
+            ttsEnabled = !ttsEnabled;
+            const button = document.getElementById('ttsToggle');
+            button.textContent = ttsEnabled ? '🔊 TTS On' : '🔊 TTS Off';
+            button.classList.toggle('active', ttsEnabled);
+            
+            if (!ttsEnabled && currentUtterance) {
+                speechSynthesis.cancel();
+            }
+        }
+        
+        function speak(text) {
+            if (!ttsEnabled || !('speechSynthesis' in window)) return;
+            
+            // Cancel any ongoing speech
+            speechSynthesis.cancel();
+            
+            currentUtterance = new SpeechSynthesisUtterance(text);
+            currentUtterance.rate = 0.9;
+            currentUtterance.pitch = 1;
+            currentUtterance.volume = 0.8;
+            
+            speechSynthesis.speak(currentUtterance);
+        }
+        
+        function pauseResumeTTS() {
+            if (speechSynthesis.speaking) {
+                if (speechSynthesis.paused) {
+                    speechSynthesis.resume();
+                } else {
+                    speechSynthesis.pause();
+                }
+            }
+        }
+        
+        function stopTTS() {
+            speechSynthesis.cancel();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resume Templates - Resumate</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 3em;
+            margin-bottom: 10px;
+            font-weight: 300;
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .templates-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+
+        .template-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+        }
+
+        .template-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+        }
+
+        .template-card.selected {
+            border: 3px solid #667eea;
+            transform: translateY(-5px);
+        }
+
+        .template-preview {
+            width: 100%;
+            height: 200px;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+            color: #666;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .template-preview::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="10" y="10" width="80" height="5" fill="rgba(0,0,0,0.1)"/><rect x="10" y="20" width="60" height="3" fill="rgba(0,0,0,0.1)"/><rect x="10" y="30" width="70" height="3" fill="rgba(0,0,0,0.1)"/></svg>');
+            opacity: 0.3;
+        }
+
+        .template-info h3 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 1.5em;
+        }
+
+        .template-info p {
+            color: #666;
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+
+        .template-best-for {
+            background: #f8f9fa;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            color: #495057;
+        }
+
+        .template-best-for strong {
+            color: #667eea;
+        }
+
+        .actions {
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+            margin: 0 10px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .back-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: white;
+            margin-top: 20px;
+        }
+
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 3px solid white;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>✨ Choose Your Resume Template</h1>
+            <p>Select a professional template that matches your style and industry</p>
+        </div>
+
+        <div class="templates-grid" id="templatesGrid">
+            <!-- Templates will be loaded here -->
+        </div>
+
+        <div class="actions">
+            <a href="/chat-app" class="btn back-btn">← Back to Chat</a>
+            <button class="btn" id="downloadBtn" onclick="downloadResume()" disabled>
+                📄 Download Resume
+            </button>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Generating your professional resume...</p>
+        </div>
+    </div>
+
+    <script>
+        let selectedTemplate = null;
+        let sessionId = null;
+
+        // Get session ID from URL or localStorage
+        const urlParams = new URLSearchParams(window.location.search);
+        sessionId = urlParams.get('session') || localStorage.getItem('currentSessionId');
+
+        if (!sessionId) {
+            alert('No active session found. Please start a new chat first.');
+            window.location.href = '/chat-app';
+        }
+
+        // Load available templates
+        async function loadTemplates() {
+            try {
+                const response = await fetch('/api/templates');
+                const data = await response.json();
+                
+                const grid = document.getElementById('templatesGrid');
+                grid.innerHTML = '';
+
+                data.templates.forEach(template => {
+                    const card = document.createElement('div');
+                    card.className = 'template-card';
+                    card.onclick = () => selectTemplate(template.id, card);
+                    
+                    card.innerHTML = `
+                        <div class="template-preview">
+                            <span>${template.name} Preview</span>
+                        </div>
+                        <div class="template-info">
+                            <h3>${template.name}</h3>
+                            <p>${template.description}</p>
+                            <div class="template-best-for">
+                                <strong>Best for:</strong> ${template.best_for}
+                            </div>
+                        </div>
+                    `;
+                    
+                    grid.appendChild(card);
+                });
+            } catch (error) {
+                console.error('Error loading templates:', error);
+                alert('Error loading templates. Please try again.');
+            }
+        }
+
+        function selectTemplate(templateId, cardElement) {
+            // Remove previous selection
+            document.querySelectorAll('.template-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            
+            // Select current template
+            cardElement.classList.add('selected');
+            selectedTemplate = templateId;
+            
+            // Enable download button
+            document.getElementById('downloadBtn').disabled = false;
+        }
+
+        async function downloadResume() {
+            if (!selectedTemplate) {
+                alert('Please select a template first!');
+                return;
+            }
+
+            const loading = document.getElementById('loading');
+            const downloadBtn = document.getElementById('downloadBtn');
+            
+            loading.style.display = 'block';
+            downloadBtn.disabled = true;
+
+            try {
+                const response = await fetch(`/api/resume/${sessionId}/download/${selectedTemplate}`);
+                
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = `resume_${selectedTemplate}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    
+                    // Show success message
+                    alert('🎉 Resume downloaded successfully!');
+                } else {
+                    throw new Error('Download failed');
+                }
+            } catch (error) {
+                console.error('Error downloading resume:', error);
+                alert('Error downloading resume. Please try again.');
+            } finally {
+                loading.style.display = 'none';
+                downloadBtn.disabled = false;
+            }
+        }
+
+        // Load templates on page load
+        loadTemplates();
+    </script>
+</body>
+</html>
